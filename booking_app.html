@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Restaurant Booking Confirmation</title>
+  <style>
+    :root {
+      --color-bg:     var(--color-background-primary, #ffffff);
+      --color-text:   var(--color-text-primary, #171717);
+      --color-accent: #2d7d46;
+      --font:         var(--font-sans, system-ui, sans-serif);
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font);
+      background: var(--color-bg);
+      color: var(--color-text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+    .card {
+      max-width: 480px;
+      width: 100%;
+      text-align: center;
+      padding: 2.5rem 2rem;
+      border-radius: 12px;
+      border: 1.5px solid rgba(0, 0, 0, 0.1);
+      box-shadow: 0 4px 24px rgba(0, 0, 0, 0.07);
+      background: var(--color-bg);
+    }
+    .icon { font-size: 3.5rem; margin-bottom: 1rem; line-height: 1; }
+    h1 {
+      font-size: 1.5rem;
+      margin-bottom: 0.75rem;
+      color: var(--color-accent);
+    }
+    #message {
+      font-size: 1.05rem;
+      line-height: 1.65;
+      opacity: 0.85;
+    }
+    .loading { color: #888; font-style: italic; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon">🍽️</div>
+    <h1>Reservation Confirmed</h1>
+    <p id="message" class="loading">Loading your booking details…</p>
+  </div>
+
+  <script>
+    /**
+     * Minimal MCP Apps protocol — vanilla JS, zero dependencies.
+     * Spec: https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx
+     */
+    const messageEl = document.getElementById('message');
+    let nextId = 1;
+    const pending = new Map();
+
+    function sendToHost(msg) {
+      window.parent.postMessage(msg, '*');
+    }
+
+    function notify(method, params = {}) {
+      sendToHost({ jsonrpc: '2.0', method, params });
+    }
+
+    window.addEventListener('message', (event) => {
+      const msg = event.data;
+      if (!msg || msg.jsonrpc !== '2.0') return;
+
+      // Resolve a pending request we made
+      if (msg.id != null && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        msg.error ? reject(msg.error) : resolve(msg.result);
+        return;
+      }
+
+      switch (msg.method) {
+        // Host initiates the handshake
+        case 'ui/initialize':
+          sendToHost({
+            jsonrpc: '2.0',
+            id: msg.id,
+            result: {
+              protocolVersion: '2026-01-26',
+              clientInfo: { name: 'Restaurant Booking App', version: '1.0.0' },
+              capabilities: {},
+            },
+          });
+          notify('ui/notifications/initialized');
+          break;
+
+        // Host pushes the tool result once the tool finishes executing
+        case 'ui/notifications/tool-result': {
+          const content = msg.params?.content ?? [];
+          const text = content.find((c) => c.type === 'text')?.text;
+          if (text) {
+            messageEl.classList.remove('loading');
+            messageEl.textContent = text;
+          }
+          break;
+        }
+      }
+    });
+  </script>
+</body>
+</html>
